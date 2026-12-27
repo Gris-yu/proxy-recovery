@@ -1,0 +1,12 @@
+{
+  "name": "disposable-b",
+  "transport": "ssh",
+  "endpoint": "192.0.2.20",
+  "platform": "linux-amd64",
+  "ssh_host": "192.0.2.20",
+  "ssh_port": 22,
+  "known_hosts": "PATH_TO_PREVERIFIED_KNOWN_HOSTS",
+  "identity_file": "PATH_TO_PRIVATE_KEY",
+  "bind_address": "192.0.2.10",
+  "ports": {"hysteria2": 25444}
+}

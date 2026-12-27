@@ -1,0 +1,7 @@
+{
+  "name": "standby",
+  "transport": "local",
+  "endpoint": "127.0.0.1",
+  "platform": "windows-amd64",
+  "ports": {"hysteria2": 25444}
+}
