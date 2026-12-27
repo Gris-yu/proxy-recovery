@@ -162,7 +162,9 @@ def test_output_permissions_are_private(tmp_path):
     assert convert(buffer, 1, 4, ctypes.byref(output), None)
     try:
         text = ctypes.wstring_at(output)
-        assert "D:P" in text and user_sid() in text
+        # Windows abbreviates the local Administrator SID as LA in SDDL.
+        owner_present = user_sid() in text or (user_sid().endswith("-500") and ";;;LA)" in text)
+        assert "D:P" in text and owner_present
         assert ";;;WD)" not in text and ";;;AU)" not in text and ";;;BU)" not in text
     finally:
         kernel = ctypes.WinDLL("kernel32")

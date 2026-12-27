@@ -169,7 +169,9 @@ def _apply(job_id):
     status = {"schema_version": 1, "job_id": job_id, "stage": "applying", "client_verified": False}
     write(job / "status.json", status)
     try:
+        status["step"] = "preflight"
         environment(request["ports"])
+        status["step"] = "materialize"
         release = ROOT / "releases" / job_id
         release.mkdir(parents=True, mode=0o700)
         artifact = next(a for a in request["payload"]["artifacts"] if a["platform"] == "linux-amd64")
@@ -187,11 +189,13 @@ def _apply(job_id):
         engine.chmod(0o755)
         config = release / "server.json"
         write(config, request["config"])
+        status["step"] = "engine_check"
         if "sing-box version 1.12.12" not in run([str(engine), "version"]):
             raise RuntimeError("ENGINE_CHECK_FAILED")
         run([str(engine), "check", "-c", str(config)])
         write(release / "payload.json", request["payload"])
         unit = service_unit(job_id)
+        status["step"] = "register_unit"
         (job / "expected-unit.txt").write_text(unit)
         if UNIT.exists():
             raise RuntimeError("TARGET_NOT_EMPTY")
@@ -199,12 +203,15 @@ def _apply(job_id):
         with UNIT.open("x") as stream:
             stream.write(unit)
         run(["systemctl", "daemon-reload"])
+        status["step"] = "service_start"
+        write(job / "status.json", status)
         run(["systemctl", "enable", "--now", "proxy-recovery.service"])
         time.sleep(1)
         if run(["systemctl", "is-active", "proxy-recovery.service"]).strip() != "active":
             raise RuntimeError("ENGINE_START_FAILED")
         write(ROOT / "current.json", {"job_id": job_id, "stage": "server_started"})
         status["stage"] = "server_started"
+        status["step"] = "committed"
         write(job / "status.json", status)
         # Success is committed; a timer cleanup failure cannot undo it.
         try:

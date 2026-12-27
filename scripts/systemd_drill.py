@@ -94,7 +94,25 @@ def main(engine: Path):
             }
             worker.dispatch(request)
             wait_for(lambda: read_status(first).get("stage") not in ("queued", "applying"))
-            assert read_status(first)["stage"] == "server_started"
+            if read_status(first)["stage"] != "server_started":
+                print(json.dumps({"job_status": read_status(first)}))
+                diagnostic = subprocess.run(
+                    [
+                        "systemctl",
+                        "show",
+                        "proxy-recovery.service",
+                        "-p",
+                        "Result",
+                        "-p",
+                        "ExecMainCode",
+                        "-p",
+                        "ExecMainStatus",
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                print(diagnostic.stdout)
+                raise RuntimeError("disposable systemd start failed")
             pid = int(
                 worker.run(
                     ["systemctl", "show", "-p", "MainPID", "--value", "proxy-recovery.service"]

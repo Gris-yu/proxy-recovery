@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "proxy-recovery"
 version = "0.1.0a2"
-description = "Recoverable self-hosted proxy management for humans and AI agents"
+description = "Backup and restore managed sing-box proxies on a replacement VPS, with CLI and MCP"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
