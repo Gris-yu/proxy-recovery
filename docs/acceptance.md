@@ -13,7 +13,7 @@ Accepted locally:
 - Bundle authentication, wrong key, corruption, mismatched artifact/identity,
   config validation, plan drift/expiry, write denial, idempotent receipt lookup,
   failed-job review, exclusive output creation and controller target locking.
-- CLI language-independent JSON, English/Chinese message-key completeness,
+- CLI language-independent JSON, English/Spanish/Chinese message-key completeness,
   MCP traversal denial, grant invalidation, default write denial, and an actual
   subprocess stdio initialization/list-tools/call-tool session.
 - Linux worker timer-before-apply ordering, commit, rollback, artifact rejection,

@@ -6,7 +6,9 @@ environment and any skipped checks in a pull request.
 
 Changes to CLI, MCP or bundle formats need contract tests. New platforms need
 an installation and A-offline recovery record before being labelled supported.
-English and simplified Chinese message keys must match. Machine fields and
+English, Spanish and simplified Chinese message keys must match. English is
+always the default, regardless of system locale. Additional language choices
+are listed before Chinese. Machine fields and
 error codes remain English and stable.
 
 Useful first contributions: improve docs, review translations, reproduce recovery

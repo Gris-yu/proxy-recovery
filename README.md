@@ -2,7 +2,13 @@
 
 Recoverable self-hosted proxy management, for humans and AI agents.
 
-[简体中文](docs/README.zh-CN.md) · [Recovery runbook](docs/recovery.md) · [Support matrix](docs/compatibility.md)
+[English](README.md) · [Español](docs/README.es.md) · [简体中文](docs/README.zh-CN.md)
+
+[Recovery runbook](docs/recovery.md) · [Support matrix](docs/compatibility.md)
+
+English is the default on every system. Other languages are explicit opt-ins:
+`--lang es` for Spanish and `--lang zh-CN` for simplified Chinese. System locale
+does not change the default. Machine-readable keys, configuration fields and JSON errors stay stable.
 
 **Early alpha, not production-ready.** Rebuild a managed sing-box proxy on B
 from an encrypted backup stored outside A, even when A is unreachable. The
@@ -20,8 +26,8 @@ acceptance. No automatic failover or seamless client switching is claimed.
 - Runs isolated loopback deployments; provides an **experimental, unaccepted**
   pinned-SSH/systemd worker for clean disposable Debian 12 / Ubuntu 24.04 targets.
 - Exports private sing-box client JSON and performs a real HTTPS-through-proxy test.
-- Exposes workspace-scoped MCP tools, read-only by default. English and simplified
-  Chinese messages share stable machine-readable results.
+- Exposes workspace-scoped MCP tools, read-only by default. English, Spanish and
+  simplified Chinese messages share stable machine-readable results.
 
 ## Quick start: safe local lab
 
@@ -34,7 +40,7 @@ No engine binaries are included in our releases.
 ```text
 python -m pip install ".[mcp]"
 vpnctl --help
-vpnctl --lang zh-CN --help
+vpnctl --lang es --help
 vpnctl init --output service.json --protocol hysteria2
 vpnctl keygen --output recovery.key
 vpnctl bundle create --spec service.json --key recovery.key --output initial.prb --artifact windows-amd64 PATH_TO_SING_BOX_EXE EXPECTED_SHA256

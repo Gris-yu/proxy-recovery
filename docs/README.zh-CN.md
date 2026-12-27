@@ -2,7 +2,12 @@
 
 可恢复、可迁移、可由 AI 操作的个人自建代理管理工具。
 
-[English](../README.md) · [恢复手册](recovery.md) · [兼容范围](compatibility.md)
+[English](../README.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
+
+[恢复手册](recovery.md) · [兼容范围](compatibility.md)
+
+所有系统默认显示英文，不跟随系统语言自动切换。西班牙语使用 `--lang es`，
+简体中文需显式选择 `--lang zh-CN`。附加语言列表先列西班牙语，再列简体中文。
 
 **这是早期测试版，尚未达到生产成熟度。** 核心目标是：A 完全不可访问时，
 仅凭保存在 A 之外的加密恢复包，在 B 重建服务，再验证客户端连接。

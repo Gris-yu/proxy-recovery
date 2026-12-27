@@ -1,4 +1,5 @@
 """Small release-content gate; not a substitute for secret scanning/review."""
+
 import re
 import subprocess
 from pathlib import Path

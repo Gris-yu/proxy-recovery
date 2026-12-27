@@ -21,7 +21,7 @@ class Parser(argparse.ArgumentParser):
 def parser(msg):
     root = Parser(description=msg["title"])
     root.add_argument("--version", action="version", version=__version__)
-    root.add_argument("--lang", choices=["en", "zh-CN"], default=None)
+    root.add_argument("--lang", choices=["en", "es", "zh-CN"], default="en")
     root.add_argument("--json", action="store_true", help="stable machine-readable output")
     sub = root.add_subparsers(dest="command", required=True)
     for name in (

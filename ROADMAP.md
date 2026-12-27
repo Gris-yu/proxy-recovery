@@ -2,7 +2,8 @@
 
 ## 0.1 alpha: implemented
 
-- Typed logical config and profiles, schema export, English/Chinese messages.
+- Typed logical config and profiles, schema export, English-default messages with
+  explicit Spanish and simplified Chinese options.
 - Portable authenticated encrypted recovery bundles and explicit binary checksums.
 - No-A planning, expiring plans, drift checks, explicit apply grants, job receipts.
 - Actual-engine loopback A→backup→A down→B→HTTPS-client drill for two protocols.

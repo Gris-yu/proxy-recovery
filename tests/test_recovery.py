@@ -145,10 +145,10 @@ def test_exclusive_outputs_and_lock(tmp_path):
 
 def test_languages_and_json_contract(recovery, capsys):
     payload, key, sealed, _ = recovery
-    assert set(messages("en")) == set(messages("zh-CN"))
+    assert set(messages("en")) == set(messages("es")) == set(messages("zh-CN"))
     assert messages("fr") == messages("en")
     results = []
-    for language in ["en", "zh-CN"]:
+    for language in ["en", "es", "zh-CN"]:
         assert (
             main(
                 ["--json", "--lang", language, "bundle", "verify", "--bundle", str(sealed), "--key", str(key)]
@@ -159,5 +159,19 @@ def test_languages_and_json_contract(recovery, capsys):
         results.append(json.loads(result.out))
         assert payload.identity.password not in result.out
     assert results[0] == results[1]
+    assert results[1] == results[2]
     assert main(["--json", "bundle", "bad"]) == 2
     assert json.loads(capsys.readouterr().err)["error"]["code"] == "CONFIG_INVALID"
+
+
+def test_english_default_even_on_chinese_system(monkeypatch, capsys):
+    monkeypatch.setenv("LANG", "zh_CN.UTF-8")
+    monkeypatch.setenv("LC_ALL", "zh_CN.UTF-8")
+    assert messages() == messages("en")
+    with pytest.raises(SystemExit) as stop:
+        main(["--help"])
+    assert stop.value.code == 0
+    help_text = capsys.readouterr().out
+    assert messages("en")["title"] in help_text
+    assert "{en,es,zh-CN}" in help_text
+    assert "不依赖" not in help_text

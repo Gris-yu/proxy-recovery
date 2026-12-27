@@ -1,4 +1,4 @@
-# MCP contract / AI 接口
+# MCP contract
 
 Install `.[mcp]`. This release intentionally pins the SDK major below v2 and uses
 the official v1 `FastMCP` API. Protocol compatibility is negotiated by that SDK;
@@ -33,5 +33,3 @@ SSH key/trust store; tool callers cannot supply those paths separately.
 MCP is not a sandbox. The controller, workspace, key and installed server code
 must be trusted. Use OS isolation for untrusted agents or additional servers.
 
-默认无远程写入授权；授权绑定主机配置内容而不仅是名称。修改配置或主机信任信息后需重新启动授权。
-创建计划只写本地文件；执行计划才可能修改目标。MCP 不返回凭据，也不能替代操作系统隔离。
