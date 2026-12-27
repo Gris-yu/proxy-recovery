@@ -103,7 +103,9 @@ def service_unit(job_id):
         "Restart=on-failure\nRestartSec=3\nNoNewPrivileges=yes\nPrivateTmp=yes\n"
         "ProtectSystem=strict\nProtectHome=yes\nPrivateDevices=yes\n"
         "ProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n"
-        "CapabilityBoundingSet=\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\n"
+        # Go's interface/route discovery needs netlink sockets. A dynamic UID
+        # with no capabilities can query routes but cannot administer them.
+        "CapabilityBoundingSet=\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n"
         "[Install]\nWantedBy=multi-user.target\n"
     )
 

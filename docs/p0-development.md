@@ -41,7 +41,9 @@ to be fully eliminated; normal exceptions and recorded interruptions are handled
 
 The managed service now uses DynamicUser and LoadCredential, with a separate
 traversable read-only engine path and root-only configuration/recovery payloads.
-Only unprivileged ports are generated; capabilities are dropped. Apply and
+Only unprivileged ports are generated; capabilities are dropped. Netlink sockets
+remain available for interface/route queries; the service has no network-admin
+capability. Apply and
 rollback share a transaction lock. Unknown/modified units cause review-required,
 not a false successful rollback. Failed or uncertain submissions stay reviewable
 and block a new installation until reconciled. Uninstall verifies the exact

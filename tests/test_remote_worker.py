@@ -171,6 +171,7 @@ def test_unit_uses_dynamic_user_and_systemd_credentials(worker):
     assert "LoadCredential=server.json:" in text
     assert "-c %d/server.json" in text
     assert "CapabilityBoundingSet=\n" in text
+    assert "AF_NETLINK" in text
     assert "User=root" not in text
 
 
