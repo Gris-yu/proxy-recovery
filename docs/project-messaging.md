@@ -26,6 +26,10 @@ support questions after a usable release; no search-volume data is claimed here.
 
 ## Evidence before promotion
 
+Suggested repository topics, when updating metadata: `sing-box`, `hysteria2`,
+`vless`, `backup`, `restore`, `disaster-recovery`, `server-migration`, `self-hosted`,
+`cli`, `mcp`. These are suggestions, not a claim that repository settings were changed.
+
 A useful demo shows a verified request through A, an external backup, A stopped,
 B restored, and a real client request through B. Disclose whether A/B are loopback
 processes, disposable VMs or public hosts. Show failure handling as well as success.

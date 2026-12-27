@@ -51,7 +51,7 @@ owned unit, unregisters it and retains backup inputs; no recursive data deletion
 
 A dedicated disposable GitHub-hosted Ubuntu workflow tests real engines,
 systemd credentials, the non-root UID, detached apply interruption, callback
-rollback and uninstall. Its result must be checked before treating it as evidence.
+rollback and uninstall. [This run passed](https://github.com/Gris-yu/proxy-recovery/actions/runs/52081336102).
 The CI rollback callback is triggered manually for speed; it is not a measurement
 of the full timer expiry and does not exercise public SSH loss or cloud routing.
 

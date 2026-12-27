@@ -18,12 +18,13 @@ recorded-interruption reconciliation, dynamic systemd users/credentials,
 exact-unit uninstall and rollback drift handling. Quota recovery semantics are
 tested separately; live enforcement remains unimplemented. See docs/p0-development.md.
 
-- Real disposable Debian/Ubuntu systemd installation, SSH-loss, timer and rollback
-  drills. Fake systemd tests are not substitutes.
+- Debian disposable-host acceptance and public Ubuntu/Debian SSH-loss, timer and
+  rollback drills. The Ubuntu CI VM loopback/systemd smoke test has passed;
+  it does not substitute for public routing or complete timer-expiry acceptance.
 - Test platform-specific independent management routing and restrictive Windows ACLs.
 - Verify the chosen mobile/desktop client import, reconnection and export format;
   add QR output only once its credential handling is reviewed.
-- Verify the systemd privilege and uninstall lifecycle in a real disposable VM;
+- Verify the systemd privilege/uninstall lifecycle on public test hosts and Debian;
   implement service update transactions and resolve unjournaled hard-kill windows.
 - Implement actual quota accounting/enforcement before accepting quota service config.
 - Test offline identity/certificate renewal on public clients; add renewal scheduling later.

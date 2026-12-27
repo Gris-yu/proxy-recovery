@@ -45,9 +45,11 @@ does not change the default. Machine-readable keys, configuration fields and JSO
   an authenticated encrypted bundle, with a separate portable recovery key.
 - Plans recovery without contacting A, refuses changed/expired plans, and
   requires explicit write authorization.
-- Runs isolated loopback deployments; provides an **experimental, unaccepted**
+- Runs isolated loopback deployments; provides an **experimental**
   pinned-SSH/systemd worker for clean disposable Debian 12 / Ubuntu 24.04 targets,
   with a dynamic service UID and systemd-provided configuration credentials.
+  [The Ubuntu CI drill](https://github.com/Gris-yu/proxy-recovery/actions/runs/52081336102)
+  verifies this lifecycle locally; public VPS and Debian acceptance remain separate.
 - Exports private sing-box client JSON and performs a real HTTPS-through-proxy test.
 - Exposes workspace-scoped MCP tools, read-only by default. English, Spanish and
   simplified Chinese messages share stable machine-readable results.
@@ -72,8 +74,8 @@ vpnctl bundle create --spec service.json --key recovery.key --output initial.prb
 Use a **private working directory outside the repository** for all following
 files. Copy `examples/host.local.windows.json` to `a.json` and `b.json`, set names
 to `a` / `b`, and choose distinct unoccupied ports in their `ports` maps.
-On Linux, use the Linux example and `linux-amd64` binary instead (not yet accepted
-on a local Linux controller).
+On Linux, use the Linux example and `linux-amd64` binary instead. The Ubuntu
+loopback workflow is tested; Linux remote-management routing remains unsupported.
 
 ```text
 vpnctl doctor --host a.json --state state-a --spec service.json

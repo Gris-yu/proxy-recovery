@@ -62,8 +62,10 @@ After a timeout query `status --host ... --state ... --job-id PLAN_ID`; do not
 resubmit blindly. An interrupted queued job needs explicit review; automatic
 resume and adoption of arbitrary partial deployments are not implemented.
 
-The worker has not passed real Linux VM acceptance. Use only a dedicated clean
-test host; do not use it for existing production services.
+The worker passed a disposable Ubuntu CI VM drill using loopback and a manually
+triggered rollback callback. Public SSH/routing, natural timer expiry, Debian
+and mobile acceptance remain pending. Use only a dedicated clean test host;
+do not use it for existing production services.
 
 ## Rotation, upgrade and removal
 

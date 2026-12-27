@@ -33,3 +33,26 @@ Extracted test engine SHA256:
 The archive matched the digest returned for the asset by GitHub's official
 SagerNet release API. Engine binaries and recovery secrets are not published
 with this project. This record is an acceptance scope, not a stable-release claim.
+
+## Unreleased P0 follow-up
+
+[Windows/Linux Python 3.11–3.13 checks](https://github.com/Gris-yu/proxy-recovery/actions/runs/52081336125)
+passed after adding private-DACL, expiry, offline rotation/wizard/diagnostics,
+interrupted-job and failure-cleanup tests.
+
+The [disposable Ubuntu VM drill](https://github.com/Gris-yu/proxy-recovery/actions/runs/52081336102)
+also passed both real-engine loopback recovery protocols and a real systemd
+service lifecycle: dynamic non-root UID, config credentials, TLS-verified HTTPS,
+killed detached apply job, rollback callback and exact-unit uninstall retaining
+recovery input. Route discovery requires AF_NETLINK alongside internet/Unix
+sockets; capabilities remain empty.
+
+Linux test archive SHA256:
+`7c103cb2f9a7dc54cb82962043596718ed27989a478d6405f0939a9b775f889f`
+
+Extracted Linux engine SHA256:
+`ab92d1b3f0b72a84e42aa4ab4d081bbac8e07740de5ac65ecedabb1112a73772`
+
+The callback is manually triggered in CI. No natural timer-delay, public SSH
+disconnect, cloud routing, Debian or mobile acceptance is claimed. These changes
+remain untagged; there is no new release for incremental P0 work.
