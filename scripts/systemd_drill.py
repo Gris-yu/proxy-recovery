@@ -93,7 +93,11 @@ def main(engine: Path):
                 "payload": payload.model_dump(),
             }
             worker.dispatch(request)
-            wait_for(lambda: read_status(first).get("stage") not in ("queued", "applying"))
+            wait_for(
+                lambda: (
+                    read_status(first).get("stage") in ("server_started", "rolled_back", "recovery_required")
+                )
+            )
             if read_status(first)["stage"] != "server_started":
                 print(json.dumps({"job_status": read_status(first)}))
                 diagnostic = subprocess.run(
@@ -107,11 +111,49 @@ def main(engine: Path):
                         "ExecMainCode",
                         "-p",
                         "ExecMainStatus",
+                        "-p",
+                        "LoadState",
+                        "-p",
+                        "LoadError",
                     ],
                     capture_output=True,
                     text=True,
                 )
                 print(diagnostic.stdout)
+                journal = subprocess.run(
+                    ["journalctl", "-u", "proxy-recovery.service", "-n", "40", "-o", "json"],
+                    capture_output=True,
+                    text=True,
+                )
+                categories = set()
+                for line in journal.stdout.splitlines():
+                    try:
+                        message = json.loads(line).get("MESSAGE", "").lower()
+                    except ValueError:
+                        continue
+                    for term in (
+                        "netlink",
+                        "permission denied",
+                        "operation not permitted",
+                        "address family",
+                        "no such file",
+                        "credentials",
+                        "namespace",
+                        "bad unit",
+                        "executable",
+                    ):
+                        if term in message:
+                            categories.add(term)
+                print(json.dumps({"service_failure_categories": sorted(categories)}))
+                # Unit syntax contains only owned test paths, not config contents.
+                expected = worker.ROOT / "jobs" / first / "expected-unit.txt"
+                if expected.exists():
+                    unit_copy = root / "proxy-recovery.service"
+                    unit_copy.write_text(expected.read_text())
+                    checked = subprocess.run(
+                        ["systemd-analyze", "verify", str(unit_copy)], capture_output=True, text=True
+                    )
+                    print(checked.stderr[:6000])
                 raise RuntimeError("disposable systemd start failed")
             pid = int(
                 worker.run(
