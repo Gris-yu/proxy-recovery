@@ -128,7 +128,13 @@ def main(engine: Path):
                 categories = set()
                 for line in journal.stdout.splitlines():
                     try:
-                        message = json.loads(line).get("MESSAGE", "").lower()
+                        message = json.loads(line).get("MESSAGE", "")
+                        if isinstance(message, list):
+                            if all(isinstance(item, int) for item in message):
+                                message = bytes(message).decode("utf-8", errors="replace")
+                            else:
+                                message = " ".join(str(item) for item in message)
+                        message = str(message).lower()
                     except ValueError:
                         continue
                     for term in (

@@ -129,6 +129,19 @@ def test_interrupted_job_reconcile_does_not_relaunch(recovery, tmp_path, monkeyp
     assert stopped == [process]
 
 
+def test_probe_engine_check_failure_removes_plaintext_profile(recovery, tmp_path, monkeypatch):
+    _, key, sealed, host = recovery
+    monkeypatch.setattr(lab, "platform_name", lambda: "windows-amd64")
+
+    def fail(*args, **kwargs):
+        raise RecoveryError("ENGINE_CHECK_FAILED")
+
+    monkeypatch.setattr(lab, "check_engine", fail)
+    with pytest.raises(RecoveryError, match="ENGINE_CHECK_FAILED"):
+        service.verify_client(sealed, key, host, tmp_path / "probe", "hysteria2", "https://example.com")
+    assert not (tmp_path / "probe" / "client.json").exists()
+
+
 def test_output_permissions_are_private(tmp_path):
     path = tmp_path / "private.json"
     atomic_write(path, b"private-test")
