@@ -17,7 +17,8 @@ def main():
         relative = raw.decode("utf-8")
         path = ROOT / relative
         if path.suffix.lower() in FORBIDDEN_SUFFIXES or any(
-            part in {"private", "backups", ".venv", "lab-state"} for part in path.relative_to(ROOT).parts
+            part in {"private", "backups", ".venv", "lab-state"} or part.startswith("pytest-of-")
+            for part in path.relative_to(ROOT).parts
         ):
             findings.append(relative)
             continue

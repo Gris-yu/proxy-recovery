@@ -15,7 +15,7 @@ from proxy_recovery import lab
 def worker(tmp_path, monkeypatch):
     if sys.platform == "win32":
         monkeypatch.setitem(
-            sys.modules, "fcntl", SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=lambda *a: None)
+            sys.modules, "fcntl", SimpleNamespace(LOCK_EX=2, LOCK_NB=4, LOCK_UN=8, flock=lambda *a: None)
         )
     path = Path(lab.__file__).with_name("remote_worker.py")
     spec = importlib.util.spec_from_file_location("worker_under_test", path)
@@ -138,3 +138,55 @@ def test_uncertain_submit_queries_remote_before_retry(tmp_path, recovery, monkey
     status = remote.apply_remote(payload, host, plan, tmp_path / "state")
     assert status["stage"] == "queued"
     assert calls == ["status"]
+
+
+def test_foreign_unit_is_not_removed_or_reported_rolled_back(worker, recovery):
+    module, _ = worker
+    req = request(recovery)
+    module.dispatch(req)
+    module.UNIT.write_text("[Service]\nExecStart=/operator/service\n")
+    result = module.rollback(req["job_id"])
+    assert result["stage"] == "recovery_required"
+    assert "/operator/service" in module.UNIT.read_text()
+
+
+def test_submission_failure_remains_reviewable(worker, recovery, monkeypatch):
+    module, _ = worker
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("REMOTE_COMMAND_FAILED")
+
+    monkeypatch.setattr(module, "run", fail)
+    result = module.dispatch(request(recovery))
+    assert result["stage"] == "recovery_required"
+    assert result["error"]["code"] == "SUBMISSION_UNCERTAIN"
+    # Duplicate submissions only read the same receipt.
+    assert module.dispatch(request(recovery)) == result
+
+
+def test_unit_uses_dynamic_user_and_systemd_credentials(worker):
+    module, _ = worker
+    text = module.service_unit("d" * 32)
+    assert "DynamicUser=yes" in text
+    assert "LoadCredential=server.json:" in text
+    assert "-c %d/server.json" in text
+    assert "CapabilityBoundingSet=\n" in text
+    assert "User=root" not in text
+
+
+def test_uninstall_checks_exact_unit_and_retains_backups(worker, recovery, monkeypatch):
+    module, _ = worker
+    req = request(recovery)
+    module.dispatch(req)
+    module.apply(req["job_id"])
+    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
+    operation = {"action": "uninstall", "job_id": req["job_id"], "allow_write": True}
+    original = module.UNIT.read_text()
+    module.UNIT.write_text(original + "#changed\n")
+    with pytest.raises(RuntimeError, match="UNIT_DRIFT"):
+        module.dispatch(operation)
+    module.UNIT.write_text(original)
+    result = module.dispatch(operation)
+    assert result["stage"] == "uninstalled" and result["backups_retained"]
+    assert not module.UNIT.exists()
+    assert (module.ROOT / "releases" / req["job_id"] / "payload.json").exists()

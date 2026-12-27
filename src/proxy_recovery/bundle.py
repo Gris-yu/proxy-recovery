@@ -38,7 +38,9 @@ def cipher(key_file: Path) -> Fernet:
         raise RecoveryError("KEY_INVALID") from exc
 
 
-def new_identity(spec: ServiceSpec) -> Identity:
+def new_identity(spec: ServiceSpec, *, days: int = 365) -> Identity:
+    if type(days) is not int or not 1 <= days <= 397:
+        raise RecoveryError("CONFIG_INVALID")
     raw = x25519.X25519PrivateKey.generate()
     priv = raw.private_bytes_raw()
     pub = raw.public_key().public_bytes_raw()
@@ -52,7 +54,7 @@ def new_identity(spec: ServiceSpec) -> Identity:
         .public_key(tls_key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(clock - dt.timedelta(minutes=5))
-        .not_valid_after(clock + dt.timedelta(days=365))
+        .not_valid_after(clock + dt.timedelta(days=days))
         .add_extension(x509.SubjectAlternativeName([x509.DNSName(spec.server_name)]), critical=False)
         .sign(tls_key, hashes.SHA256())
     )
@@ -82,7 +84,7 @@ def artifact(path: Path, platform: str, expected_sha256: str) -> Artifact:
     return Artifact(platform=platform, sha256=expected_sha256, data=base64.b64encode(data).decode())
 
 
-def validate_payload(payload: Payload) -> Payload:
+def validate_payload(payload: Payload, *, allow_expired=False) -> Payload:
     for entry in payload.artifacts:
         try:
             raw = base64.b64decode(entry.data, validate=True)
@@ -99,7 +101,7 @@ def validate_payload(payload: Payload) -> Payload:
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         ):
             raise ValueError("key mismatch")
-        if dt.datetime.now(dt.timezone.utc) >= cert.not_valid_after_utc:
+        if not allow_expired and dt.datetime.now(dt.timezone.utc) >= cert.not_valid_after_utc:
             raise RecoveryError("CERT_EXPIRED")
         names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
         if payload.spec.server_name not in names.get_values_for_type(x509.DNSName):
@@ -124,7 +126,7 @@ def seal(payload: Payload, key_file: Path, output: Path):
     atomic_write(output, token)
 
 
-def open_bundle(path: Path, key_file: Path) -> Payload:
+def open_bundle(path: Path, key_file: Path, *, allow_expired=False) -> Payload:
     if path.stat().st_size > MAX_BUNDLE:
         raise RecoveryError("SIZE_LIMIT")
     raw = path.read_bytes()
@@ -135,7 +137,27 @@ def open_bundle(path: Path, key_file: Path) -> Payload:
         payload = Payload.model_validate_json(value)
     except (InvalidToken, ValueError) as exc:
         raise RecoveryError("BUNDLE_INVALID") from exc
-    return validate_payload(payload)
+    return validate_payload(payload, allow_expired=allow_expired)
+
+
+def rotate(path: Path, key: Path, output: Path, *, mode: str, days: int = 365):
+    payload = open_bundle(path, key, allow_expired=True)
+    fresh = new_identity(payload.spec, days=days)
+    if mode == "certificate":
+        fresh = payload.identity.model_copy(
+            update={"certificate": fresh.certificate, "tls_private": fresh.tls_private}
+        )
+    elif mode != "identity":
+        raise RecoveryError("CONFIG_INVALID")
+    updated = payload.model_copy(update={"identity": fresh, "created_utc": now()})
+    seal(updated, key, output)
+    return {
+        "stage": "bundle_rotated",
+        "mode": mode,
+        "client_reexport_required": True,
+        "deployed": False,
+        **summary(updated),
+    }
 
 
 def summary(payload: Payload):

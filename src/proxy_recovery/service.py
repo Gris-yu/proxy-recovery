@@ -9,6 +9,7 @@ from pathlib import Path
 from . import bundle, lab
 from .errors import RecoveryError
 from .models import HostProfile, Payload, Plan, ServiceSpec
+from .permissions import private_directory
 from .probe import https_through_proxy
 from .render import client_config, ports_for
 from .storage import atomic_write, canonical, digest, load_json
@@ -29,10 +30,11 @@ def host_digest(host: HostProfile):
 @contextmanager
 def target_lock(state: Path):
     """OS lock releases after crashes; lock file alone never means 'busy'."""
-    state.mkdir(parents=True, exist_ok=True)
+    private_directory(state)
     with (state / "operation.lock").open("a+b") as stream:
         stream.seek(0)
-        stream.write(b"0")
+        if os.fstat(stream.fileno()).st_size == 0:
+            stream.write(b"0")
         stream.flush()
         stream.seek(0)
         try:
@@ -136,6 +138,8 @@ def apply_plan(
             "target": host.name,
             "stage": "applying",
             "client_verified": False,
+            "bundle_sha256": plan.bundle_sha256,
+            "host_sha256": plan.host_sha256,
         }
         atomic_write(job_path, canonical(record))
         try:
@@ -167,12 +171,37 @@ def verify_client(
     url: str,
     *,
     ca_file: str | None = None,
+    state: Path | None = None,
 ):
+    evidence = {
+        "schema_version": 1,
+        "checked_utc": bundle.now(),
+        "protocol": protocol,
+        "historical_only": True,
+        "success": False,
+        "probe_url_sha256": digest(url.encode()),
+    }
+    try:
+        evidence.update(
+            bundle_sha256=digest(bundle_path.read_bytes()), host_sha256=host_digest(host_from(host_path))
+        )
+        result = _verify_client(bundle_path, key, host_path, directory, protocol, url, ca_file=ca_file)
+        evidence.update(success=True, **result)
+        return {**result, "checked_utc": evidence["checked_utc"], "historical_only": True}
+    except Exception as exc:
+        evidence["error"] = {"code": exc.code if isinstance(exc, RecoveryError) else "PROBE_FAILED"}
+        raise
+    finally:
+        if state is not None:
+            private_directory(state)
+            atomic_write(state / "verification" / (uuid.uuid4().hex + ".json"), canonical(evidence))
+
+
+def _verify_client(bundle_path, key, host_path, directory, protocol, url, *, ca_file=None):
     payload, host = bundle.open_bundle(bundle_path, key), host_from(host_path)
     local = host.model_copy(update={"platform": lab.platform_name()})
     # Client runs on the controller; its binary must also be available in the bundle.
-    directory.mkdir(parents=True, exist_ok=False)
-    os.chmod(directory, 0o700)
+    private_directory(directory, exist_ok=False)
     matches = [a for a in payload.artifacts if a.platform == local.platform]
     if not matches:
         raise RecoveryError("ARTIFACT_MISSING")
@@ -184,9 +213,10 @@ def verify_client(
     port = free_port()
     config = directory / "client.json"
     atomic_write(config, canonical(client_config(payload, host, protocol, port)))
-    lab.check_engine(binary, config)
-    process = lab.spawn(binary, config)
+    process = None
     try:
+        lab.check_engine(binary, config)
+        process = lab.spawn(binary, config)
         deadline = time.monotonic() + 20
         while True:
             try:
@@ -197,4 +227,90 @@ def verify_client(
                     raise
                 time.sleep(0.3)
     finally:
-        lab.terminate(process)
+        if process:
+            lab.terminate(process)
+        # The probe's private client profile is not needed after the process stops.
+        config.unlink(missing_ok=True)
+
+
+def diagnostics(host_path: Path, state: Path):
+    """Whitelist only; no raw host profile, process argv, paths or log contents."""
+    from . import __version__
+
+    host = host_from(host_path)
+    result = {
+        "schema_version": 1,
+        "version": __version__,
+        "checked_utc": bundle.now(),
+        "transport": host.transport,
+        "platform": host.platform,
+        "network_check_performed": False,
+        "client_verified_now": False,
+        "jobs": [],
+    }
+    if host.transport == "local":
+        live = lab.status(state)
+        result["process"] = {k: live[k] for k in ("stage", "running")}
+    for path in sorted((state / "jobs").glob("*.json"))[-20:]:
+        job = load_json(path)
+        if job.get("host_sha256") not in (None, host_digest(host)):
+            continue
+        code = job.get("error", {}).get("code")
+        if code is not None:
+            from .i18n import messages
+
+            if code not in messages("en"):
+                code = "EXECUTION_FAILED"
+        result["jobs"].append(
+            {
+                "stage": job.get("stage")
+                if job.get("stage")
+                in ("queued", "applying", "server_started", "failed", "rolled_back", "recovery_required")
+                else "unknown",
+                "error_code": code,
+            }
+        )
+    evidence = []
+    for path in (state / "verification").glob("*.json"):
+        item = load_json(path)
+        if item.get("host_sha256") == host_digest(host):
+            stamp = dt.datetime.fromisoformat(item["checked_utc"])
+            if stamp.tzinfo is not None:
+                evidence.append((stamp, item))
+    if evidence:
+        stamp, last = max(evidence, key=lambda entry: entry[0])
+        result["last_probe"] = {
+            "checked_utc": stamp.isoformat(),
+            "success": bool(last.get("success")),
+            "age_seconds": max(0, int((dt.datetime.now(dt.timezone.utc) - stamp).total_seconds())),
+            "historical_only": True,
+        }
+    return result
+
+
+def reconcile_local(state: Path, job_id: str, *, allow_write=False):
+    import re
+
+    if not allow_write:
+        raise RecoveryError("WRITE_NOT_AUTHORIZED")
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        raise RecoveryError("CONFIG_INVALID")
+    with target_lock(state):
+        path = state / "jobs" / (job_id + ".json")
+        record = load_json(path)
+        process_path = state / "releases" / job_id / "process.json"
+        if record["stage"] == "server_started":
+            return {**record, "live": lab.status(state)}
+        if not process_path.exists():
+            record["stage"] = "recovery_required"
+        else:
+            launch = load_json(process_path)
+            if lab.owned_process(launch["process"]):
+                lab.terminate(launch["process"])
+            # Repair an interrupted current pointer only if it belongs to this job.
+            current = state / "current.json"
+            if current.exists() and load_json(current).get("job_id") == job_id:
+                current.unlink()
+            record["stage"] = "rolled_back"
+        atomic_write(path, canonical(record), overwrite=True)
+        return record

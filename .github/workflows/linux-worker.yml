@@ -1,0 +1,26 @@
+name: disposable-linux-worker
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'scripts/**', 'tests/**', 'pyproject.toml', '.github/workflows/linux-worker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev,mcp]"
+      - name: Obtain fixed official test engine
+        run: python scripts/download_test_engine.py "${RUNNER_TEMP}/proxy-recovery-engine"
+      - name: Real engine loopback recovery tests
+        env:
+          PROXY_RECOVERY_TEST_ENGINE: ${{ runner.temp }}/proxy-recovery-engine
+        run: sudo --preserve-env=PROXY_RECOVERY_TEST_ENGINE "$(command -v python)" -m pytest -q tests/test_engine_integration.py
+      - name: Real systemd privilege, detached job, rollback and uninstall drill
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT "$(command -v python)" scripts/systemd_drill.py --engine "${RUNNER_TEMP}/proxy-recovery-engine"

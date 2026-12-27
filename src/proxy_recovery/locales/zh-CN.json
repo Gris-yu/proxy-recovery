@@ -35,5 +35,16 @@
   "CERT_EXPIRED": "保存的服务证书已过期，需要轮换身份并导出新的客户端配置。",
   "UNSAFE_PATH": "路径未通过安全检查。",
   "JOB_REQUIRES_REVIEW": "上次任务未完成或失败，请先检查，再生成新计划。",
-  "OPERATION_FAILED": "操作失败。不会输出原始命令内容，请检查任务记录。"
+  "OPERATION_FAILED": "操作失败。不会输出原始命令内容，请检查任务记录。",
+  "diagnostics": "导出不含敏感信息的离线诊断报告",
+  "job": "检查中断的本地任务，不自动重新执行",
+  "uninstall": "停止并注销明确选择的受管部署",
+  "prompt_name": "服务名称",
+  "prompt_protocol": "协议（hysteria2、vless、both）",
+  "prompt_port": "监听端口",
+  "prompt_server_name": "固定信任的 TLS 服务名称",
+  "prompt_handshake": "Reality TLS 握手目标",
+  "PERMISSIONS_FAILED": "无法设置私密文件权限，未提交秘密输出。",
+  "UNIT_DRIFT": "服务文件已被外部修改，需要人工检查。",
+  "SUBMISSION_UNCERTAIN": "远程任务可能已经接收，请先查询状态再重试。"
 }

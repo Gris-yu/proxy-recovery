@@ -1,10 +1,21 @@
 import base64
+import tempfile
+from pathlib import Path
 
 import pytest
 
 from proxy_recovery import bundle
 from proxy_recovery.models import Artifact, HostProfile, Payload, ServiceSpec
 from proxy_recovery.storage import atomic_write, canonical, digest
+
+
+def pytest_configure(config):
+    root = Path(__file__).resolve().parents[1]
+    target = Path(config.option.basetemp or tempfile.gettempdir()).resolve()
+    if target.is_relative_to(root):
+        raise pytest.UsageError(
+            "Test secrets must stay outside the source tree. Set --basetemp to a private external directory."
+        )
 
 
 @pytest.fixture

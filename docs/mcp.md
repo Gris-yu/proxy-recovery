@@ -16,6 +16,8 @@ list is `["mcp", "serve", "--workspace", "...", "--allow-host", "b.json"]`.
 | apply_plan | explicit startup profile grant | Same execution core as CLI; stage/job ID |
 | get_status | read | Local owned process state |
 | get_job | read | Local receipt or remote job status |
+| validate_config | local read | Typed logical configuration validation |
+| export_diagnostics | local read | Whitelisted offline diagnostics and historical probe summary |
 
 All tools produce schema-described structured results and text compatibility
 content via SDK conversion. Stdout is reserved for MCP; errors are safe codes,

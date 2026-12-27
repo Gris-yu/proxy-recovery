@@ -1,3 +1,4 @@
+import datetime as dt
 import ipaddress
 import re
 from typing import Literal
@@ -7,6 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def aware_time(value: str):
+    stamp = dt.datetime.fromisoformat(value)
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        raise ValueError("timezone required")
+    return value
 
 
 class ServiceSpec(StrictModel):
@@ -104,6 +112,8 @@ class Payload(StrictModel):
     identity: Identity
     artifacts: list[Artifact] = Field(min_length=1, max_length=2)
 
+    _time = field_validator("created_utc")(aware_time)
+
     @model_validator(mode="after")
     def unique_platforms(self):
         if len({a.platform for a in self.artifacts}) != len(self.artifacts):
@@ -124,3 +134,12 @@ class Plan(StrictModel):
     ports: dict[str, int]
     stage: Literal["planned"] = "planned"
     changes: list[str]
+
+    _times = field_validator("created_utc", "expires_utc")(aware_time)
+
+    @model_validator(mode="after")
+    def valid_window(self):
+        start, end = dt.datetime.fromisoformat(self.created_utc), dt.datetime.fromisoformat(self.expires_utc)
+        if not dt.timedelta(0) < end - start <= dt.timedelta(minutes=30):
+            raise ValueError("invalid plan window")
+        return self

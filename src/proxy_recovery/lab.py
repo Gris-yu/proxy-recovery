@@ -11,6 +11,7 @@ import psutil
 
 from .errors import RecoveryError
 from .models import HostProfile, Payload
+from .permissions import private_directory
 from .render import server_config
 from .storage import atomic_write, canonical, load_json
 
@@ -37,8 +38,7 @@ def materialize(payload: Payload, host: HostProfile, directory: Path):
     matches = [a for a in payload.artifacts if a.platform == host.platform]
     if not matches:
         raise RecoveryError("ARTIFACT_MISSING")
-    directory.mkdir(parents=True, exist_ok=False)
-    os.chmod(directory, 0o700)
+    private_directory(directory, exist_ok=False)
     binary = directory / ("sing-box.exe" if host.platform == "windows-amd64" else "sing-box")
     atomic_write(binary, base64.b64decode(matches[0].data, validate=True))
     os.chmod(binary, 0o700)
@@ -48,7 +48,7 @@ def materialize(payload: Payload, host: HostProfile, directory: Path):
     return binary, config
 
 
-def spawn(binary: Path, config: Path):
+def spawn(binary: Path, config: Path, *, on_started=None):
     options = (
         {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
     )
@@ -65,6 +65,8 @@ def spawn(binary: Path, config: Path):
     except psutil.Error as exc:
         raise RecoveryError("ENGINE_START_FAILED") from exc
     try:
+        if on_started:
+            on_started(result)
         time.sleep(0.4)
         if process.poll() is not None:
             raise RecoveryError("ENGINE_START_FAILED")
@@ -115,9 +117,12 @@ def status(root: Path):
 
 
 def stop(root: Path):
-    record = load_json(root / "current.json")
-    terminate(record["process"])
-    return status(root)
+    from .service import target_lock
+
+    with target_lock(root):
+        record = load_json(root / "current.json")
+        terminate(record["process"])
+        return status(root)
 
 
 def preflight(host: HostProfile, ports):
@@ -136,7 +141,7 @@ def preflight(host: HostProfile, ports):
 def deploy(payload: Payload, host: HostProfile, root: Path, job_id: str, ports):
     from .storage import digest
 
-    root.mkdir(parents=True, exist_ok=True)
+    private_directory(root)
     if root.is_symlink():
         raise RecoveryError("UNSAFE_PATH")
     previous = load_json(root / "current.json") if (root / "current.json").exists() else None
@@ -147,16 +152,24 @@ def deploy(payload: Payload, host: HostProfile, root: Path, job_id: str, ports):
     preflight(host, ports)
     directory = root / "releases" / job_id
     binary, config = materialize(payload, host, directory)
+    # Save recovery input before launch; a controller interruption cannot leave
+    # a running engine whose logical configuration was never saved.
+    atomic_write(directory / "payload.json", canonical(payload.model_dump()))
     record = None
     try:
-        record = spawn(binary, config)
+        record = spawn(
+            binary,
+            config,
+            on_started=lambda process: atomic_write(
+                directory / "process.json", canonical({"process": process})
+            ),
+        )
         current = {
             "job_id": job_id,
             "process": record,
             "config_sha256": digest(config.read_bytes()),
             "client_verified": False,
         }
-        atomic_write(directory / "payload.json", canonical(payload.model_dump()))
         atomic_write(root / "current.json", canonical(current), overwrite=True)
         return status(root)
     except BaseException:
@@ -168,3 +181,20 @@ def deploy(payload: Payload, host: HostProfile, root: Path, job_id: str, ports):
 def backup_payload(root: Path) -> Payload:
     record = load_json(root / "current.json")
     return Payload.model_validate_json((root / "releases" / record["job_id"] / "payload.json").read_bytes())
+
+
+def uninstall(root: Path, job_id: str):
+    from .service import target_lock
+
+    with target_lock(root):
+        current = root / "current.json"
+        record = load_json(current)
+        if record["job_id"] != job_id:
+            raise RecoveryError("PLAN_DRIFT")
+        terminate(record["process"])
+        current.unlink()
+        job_path = root / "jobs" / (job_id + ".json")
+        job = load_json(job_path)
+        job.update(stage="uninstalled", client_verified=False)
+        atomic_write(job_path, canonical(job), overwrite=True)
+        return {"stage": "uninstalled", "backups_retained": True}

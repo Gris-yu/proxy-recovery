@@ -35,5 +35,16 @@
   "CERT_EXPIRED": "The saved service certificate expired. Rotate credentials and export new client configuration.",
   "UNSAFE_PATH": "The path failed safety checks.",
   "JOB_REQUIRES_REVIEW": "The previous job is incomplete or failed. Inspect it before making a new plan.",
-  "OPERATION_FAILED": "The operation failed. No raw command output is exposed; inspect the job receipt."
+  "OPERATION_FAILED": "The operation failed. No raw command output is exposed; inspect the job receipt.",
+  "diagnostics": "Export a redacted offline diagnostic report",
+  "job": "Review an interrupted local job without restarting it",
+  "uninstall": "Stop and unregister an explicitly selected managed deployment",
+  "prompt_name": "Service name",
+  "prompt_protocol": "Protocol (hysteria2, vless, both)",
+  "prompt_port": "Listen port for",
+  "prompt_server_name": "Pinned TLS server name",
+  "prompt_handshake": "Reality TLS handshake destination",
+  "PERMISSIONS_FAILED": "Could not apply private file permissions. No secret output was committed.",
+  "UNIT_DRIFT": "The service unit changed outside this tool. Manual review is required.",
+  "SUBMISSION_UNCERTAIN": "Submission may have been accepted. Query status before retrying."
 }

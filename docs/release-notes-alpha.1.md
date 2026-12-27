@@ -24,5 +24,3 @@ release and verify its provenance. Attachments do not contain third-party engine
 binaries, private profiles, keys or recovery bundles. SHA256SUMS identifies the
 build artifacts; it is not a publisher signature.
 
-中文：这是早期预发布，已完成两种协议的本机真实程序 A→B 恢复演练。公网备用机、
-Linux 实机和手机客户端尚未验收；现有生产服务未改动。请仅在隔离环境试用。

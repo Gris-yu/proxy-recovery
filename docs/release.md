@@ -1,5 +1,10 @@
 # Release checklist
 
+Keep incremental P0 fixes untagged on main. Do not create another release merely
+for code changes. A new public release needs a meaningful usable milestone and
+the appropriate real-B/client acceptance evidence. Existing alpha artifacts are
+not overwritten; release-text language corrections do not create a new version.
+
 1. Run unit, contract and failure tests. Run actual-engine integration tests with
    explicit pinned engine input. Record counts and skips accurately.
 2. Run ruff and dependency consistency checks. Build wheel and sdist; install

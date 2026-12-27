@@ -1,20 +1,42 @@
-# Proxy Recovery
+# Proxy Recovery — sing-box backup and restore
 
-Recoverable self-hosted proxy management, for humans and AI agents.
+**Restore your self-hosted proxy on a replacement server—even when the original VPS is offline.**
+
+Encrypted recovery bundles, reviewed recovery plans and real-client HTTPS checks
+for managed **sing-box, Hysteria2 and VLESS/Reality** deployments. Operate it
+yourself through the CLI, or let an AI assistant use the same core through MCP.
 
 [English](README.md) · [Español](docs/README.es.md) · [简体中文](docs/README.zh-CN.md)
 
 [Recovery runbook](docs/recovery.md) · [Support matrix](docs/compatibility.md)
 
+**Early alpha:** actual-engine recovery is tested in isolated labs. Public VPS
+and mobile-client acceptance remain required. Start with a disposable test
+environment; no recovery-time SLA or automatic failover is claimed.
+
+## Your server failed. What do you restore from?
+
+| Situation | Recovery path |
+| --- | --- |
+| Your VPS is unreachable and you cannot SSH into it | Use an encrypted bundle already stored outside that server; recovery does not contact A |
+| You want to move your managed proxy to another VPS | Rebuild typed configuration for B, preserve the intended service identity, and export the new client endpoint |
+| You have a backup but have never tested it | Stop a test A, restore B, and verify an actual HTTPS request through the proxy |
+| You want AI help without handing it raw server secrets | Use workspace-scoped MCP tools, explicit host authorization and redacted diagnostics |
+
+The core workflow is **back up A → keep a copy outside A → restore B → verify a
+real client connection**. A service reporting “running” is only one checkpoint.
+
+[Try the local recovery drill](#quick-start-safe-local-lab) ·
+[Read the sing-box backup and migration guide](docs/sing-box-backup-restore.md) ·
+[Prepare a disposable replacement server](docs/test-b-acceptance.md)
+
+Development on `main` includes [unreleased P0 work](docs/p0-development.md).
+Incremental fixes are tested without creating new releases. Public-host testing
+will use the [complete disposable-B checklist](docs/test-b-acceptance.md).
+
 English is the default on every system. Other languages are explicit opt-ins:
 `--lang es` for Spanish and `--lang zh-CN` for simplified Chinese. System locale
 does not change the default. Machine-readable keys, configuration fields and JSON errors stay stable.
-
-**Early alpha, not production-ready.** Rebuild a managed sing-box proxy on B
-from an encrypted backup stored outside A, even when A is unreachable. The
-initial milestone is a real-engine, loopback A → B recovery drill. Public VPS,
-Linux systemd recovery, mobile imports and recovery time targets require separate
-acceptance. No automatic failover or seamless client switching is claimed.
 
 ## What it does
 
@@ -24,7 +46,8 @@ acceptance. No automatic failover or seamless client switching is claimed.
 - Plans recovery without contacting A, refuses changed/expired plans, and
   requires explicit write authorization.
 - Runs isolated loopback deployments; provides an **experimental, unaccepted**
-  pinned-SSH/systemd worker for clean disposable Debian 12 / Ubuntu 24.04 targets.
+  pinned-SSH/systemd worker for clean disposable Debian 12 / Ubuntu 24.04 targets,
+  with a dynamic service UID and systemd-provided configuration credentials.
 - Exports private sing-box client JSON and performs a real HTTPS-through-proxy test.
 - Exposes workspace-scoped MCP tools, read-only by default. English, Spanish and
   simplified Chinese messages share stable machine-readable results.

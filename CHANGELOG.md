@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+P0 reliability work: protected private-file ACLs, offline configuration wizard
+and redacted diagnostics, timestamped probe evidence, offline credential/certificate
+rotation, interrupted-job reconciliation, exact-unit uninstall, dynamic systemd
+users and credentials, and transactional rollback/drift handling. Adds quota
+recovery semantics without claiming live enforcement. Adds an isolated Linux
+systemd drill and a complete disposable-B acceptance checklist. No new release
+is created for this incremental work.
+
 ## 0.1.0a2 / v0.1.0-alpha.2
 
 English is now the explicit default on every operating system; system locale

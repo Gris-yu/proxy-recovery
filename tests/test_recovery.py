@@ -70,6 +70,7 @@ def test_plan_drift_and_expiry(recovery, tmp_path):
     with pytest.raises(RecoveryError, match="PLAN_DRIFT"):
         service.validate_plan(plan, sealed, key, host)
     value = load_json(plan)
+    value["created_utc"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=30)).isoformat()
     value["expires_utc"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat()
     plan.write_bytes(canonical(value))
     with pytest.raises(RecoveryError, match="PLAN_EXPIRED"):

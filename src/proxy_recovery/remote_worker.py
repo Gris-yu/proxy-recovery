@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path("/opt/proxy-recovery")
@@ -79,26 +80,90 @@ def safe_job(value):
     return value
 
 
+@contextmanager
+def transaction_lock():
+    with (ROOT / "transaction.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def service_unit(job_id):
+    job_id = safe_job(job_id)
+    engine = ROOT / "engines" / job_id / "sing-box"
+    config = ROOT / "releases" / job_id / "server.json"
+    return (
+        "[Unit]\nDescription=Proxy Recovery managed proxy\nAfter=network-online.target\n"
+        "[Service]\nType=simple\nDynamicUser=yes\n"
+        f"LoadCredential=server.json:{config}\n"
+        f"ExecStart={engine} run -c %d/server.json\n"
+        "WorkingDirectory=/run/proxy-recovery\nRuntimeDirectory=proxy-recovery\n"
+        "Restart=on-failure\nRestartSec=3\nNoNewPrivileges=yes\nPrivateTmp=yes\n"
+        "ProtectSystem=strict\nProtectHome=yes\nPrivateDevices=yes\n"
+        "ProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n"
+        "CapabilityBoundingSet=\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\n"
+        "[Install]\nWantedBy=multi-user.target\n"
+    )
+
+
+def job_active(job_id):
+    result = subprocess.run(
+        ["systemctl", "is-active", f"proxy-recovery-job-{safe_job(job_id)}.service"],
+        capture_output=True,
+        timeout=10,
+    )
+    if result.returncode not in (0, 3, 4):
+        raise RuntimeError("REMOTE_COMMAND_FAILED")
+    return result.returncode == 0
+
+
+def remove_owned_unit(job_id):
+    expected_path = ROOT / "jobs" / job_id / "expected-unit.txt"
+    current = ROOT / "current.json"
+    if not UNIT.exists() and current.exists() and json.loads(current.read_text()).get("job_id") == job_id:
+        raise RuntimeError("UNIT_DRIFT")
+    if UNIT.is_symlink():
+        raise RuntimeError("UNIT_DRIFT")
+    if UNIT.exists():
+        if not expected_path.exists() or UNIT.read_text() != expected_path.read_text():
+            raise RuntimeError("UNIT_DRIFT")
+        run(["systemctl", "stop", "proxy-recovery.service"])
+        run(["systemctl", "disable", "proxy-recovery.service"])
+        UNIT.unlink()
+        run(["systemctl", "daemon-reload"])
+    if current.exists() and json.loads(current.read_text()).get("job_id") == job_id:
+        current.unlink()
+
+
 def rollback(job_id):
+    with transaction_lock():
+        return _rollback(job_id)
+
+
+def _rollback(job_id):
     """Only removes this job's exact unit, never a unit modified by someone else."""
     job = ROOT / "jobs" / safe_job(job_id)
     status = json.loads((job / "status.json").read_text())
     if status["stage"] == "server_started":
         return
-    expected = (job / "expected-unit.txt").read_text() if (job / "expected-unit.txt").exists() else None
-    if expected and UNIT.exists() and UNIT.read_text() == expected:
-        run(["systemctl", "stop", "proxy-recovery.service"])
-        run(["systemctl", "disable", "proxy-recovery.service"])
-        UNIT.unlink()
-        run(["systemctl", "daemon-reload"])
-        current = ROOT / "current.json"
-        if current.exists() and json.loads(current.read_text()).get("job_id") == job_id:
-            current.unlink()
-    status.update(stage="rolled_back", client_verified=False)
+    try:
+        remove_owned_unit(job_id)
+        status.update(stage="rolled_back", client_verified=False)
+    except Exception:
+        status.update(stage="recovery_required", client_verified=False, rollback_error="UNIT_OR_STOP_FAILED")
     write(job / "status.json", status)
+    (job / "request.json").unlink(missing_ok=True)
+    return status
 
 
 def apply(job_id):
+    with transaction_lock():
+        return _apply(job_id)
+
+
+def _apply(job_id):
     job = ROOT / "jobs" / safe_job(job_id)
     request = json.loads((job / "request.json").read_text())
     status = {"schema_version": 1, "job_id": job_id, "stage": "applying", "client_verified": False}
@@ -111,27 +176,22 @@ def apply(job_id):
         data = base64.b64decode(artifact["data"], validate=True)
         if len(data) > 48 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != artifact["sha256"]:
             raise RuntimeError("ARTIFACT_MISMATCH")
-        engine = release / "sing-box"
+        engines = ROOT / "engines"
+        engines.mkdir(mode=0o755, exist_ok=True)
+        engines.chmod(0o755)
+        engine_dir = engines / job_id
+        engine_dir.mkdir(mode=0o755)
+        engine_dir.chmod(0o755)
+        engine = engine_dir / "sing-box"
         engine.write_bytes(data)
-        engine.chmod(0o700)
+        engine.chmod(0o755)
         config = release / "server.json"
         write(config, request["config"])
         if "sing-box version 1.12.12" not in run([str(engine), "version"]):
             raise RuntimeError("ENGINE_CHECK_FAILED")
         run([str(engine), "check", "-c", str(config)])
         write(release / "payload.json", request["payload"])
-        unit = (
-            "[Unit]\nDescription=Proxy Recovery managed proxy\nAfter=network-online.target\n"
-            "[Service]\nType=simple\n"
-            f"ExecStart={engine} run -c {config}\n"
-            "Restart=on-failure\nRestartSec=3\nNoNewPrivileges=yes\nPrivateTmp=yes\n"
-            "ProtectSystem=strict\nProtectHome=yes\nDynamicUser=yes\n"
-            f"BindReadOnlyPaths={release}\n"
-            "[Install]\nWantedBy=multi-user.target\n"
-        )
-        # DynamicUser requires read access; secrets remain root-only through systemd credentials.
-        # Use root service in this alpha instead; service privilege reduction is a release blocker for stable.
-        unit = unit.replace("DynamicUser=yes\n", "")
+        unit = service_unit(job_id)
         (job / "expected-unit.txt").write_text(unit)
         if UNIT.exists():
             raise RuntimeError("TARGET_NOT_EMPTY")
@@ -155,7 +215,7 @@ def apply(job_id):
         code = str(exc) if isinstance(exc, RuntimeError) else "REMOTE_EXECUTION_FAILED"
         status.update(stage="failed", error={"code": code})
         write(job / "status.json", status)
-        rollback(job_id)
+        _rollback(job_id)
     finally:
         # Request duplicates secrets already held in the managed release.
         (job / "request.json").unlink(missing_ok=True)
@@ -173,20 +233,54 @@ def dispatch(request):
     if action == "backup":
         current = json.loads((ROOT / "current.json").read_text())
         return json.loads((ROOT / "releases" / safe_job(current["job_id"]) / "payload.json").read_text())
+    if action == "reconcile":
+        if request.get("allow_write") is not True:
+            raise RuntimeError("WRITE_NOT_AUTHORIZED")
+        job_id = safe_job(request["job_id"])
+        if os.geteuid() != 0 or job_active(job_id):
+            raise RuntimeError("TARGET_BUSY")
+        with transaction_lock():
+            if job_active(job_id):
+                raise RuntimeError("TARGET_BUSY")
+            result = _rollback(job_id)
+            run(["systemctl", "stop", f"proxy-recovery-rollback-{job_id}.timer"])
+            return result
+    if action == "uninstall":
+        if request.get("allow_write") is not True:
+            raise RuntimeError("WRITE_NOT_AUTHORIZED")
+        job_id = safe_job(request["job_id"])
+        if os.geteuid() != 0:
+            raise RuntimeError("PLATFORM_UNSUPPORTED")
+        with transaction_lock():
+            current = ROOT / "current.json"
+            if not current.exists() or json.loads(current.read_text()).get("job_id") != job_id:
+                raise RuntimeError("PLAN_DRIFT")
+            remove_owned_unit(job_id)
+            status = {"schema_version": 1, "job_id": job_id, "stage": "uninstalled", "backups_retained": True}
+            write(ROOT / "jobs" / job_id / "status.json", status)
+            return status
     if action != "submit":
         raise RuntimeError("ACTION_NOT_ALLOWED")
+    job_id = safe_job(request["job_id"])
+    # A response can be lost after the detached job started. Query before fresh
+    # target checks, and never enqueue a second copy of an existing job.
+    prior_path = ROOT / "jobs" / job_id / "status.json"
+    if prior_path.exists():
+        return json.loads(prior_path.read_text())
     environment(request["ports"])
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, exist_ok=True)
     if ROOT.is_symlink() or ROOT.stat().st_uid != os.geteuid():
         raise RuntimeError("UNSAFE_PATH")
-    job_id = safe_job(request["job_id"])
+    # Search permission allows the dynamic service UID to reach public engine
+    # bytes. jobs/ and releases/ remain root-only; configuration uses credentials.
+    ROOT.chmod(0o711)
     lock_path = ROOT / "submit.lock"
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for prior in (ROOT / "jobs").glob("*/status.json") if (ROOT / "jobs").exists() else []:
             state = json.loads(prior.read_text())
-            if state.get("stage") in ("queued", "applying"):
+            if state.get("stage") in ("queued", "applying", "recovery_required"):
                 if state["job_id"] == job_id:
                     return state
                 raise RuntimeError("TARGET_BUSY")
@@ -199,31 +293,41 @@ def dispatch(request):
         write(job / "request.json", request)
         status = {"schema_version": 1, "job_id": job_id, "stage": "queued", "client_verified": False}
         write(job / "status.json", status)
-        # Arm and verify recovery BEFORE the detached apply job can create a service.
-        run(
-            [
-                "systemd-run",
-                f"--unit=proxy-recovery-rollback-{job_id}",
-                "--on-active=180s",
-                "/usr/bin/python3",
-                str(worker),
-                "rollback",
-                job_id,
-            ]
-        )
-        run(["systemctl", "is-active", f"proxy-recovery-rollback-{job_id}.timer"])
-        run(
-            [
-                "systemd-run",
-                f"--unit=proxy-recovery-job-{job_id}",
-                "--property=RuntimeMaxSec=150",
-                "/usr/bin/python3",
-                str(worker),
-                "apply",
-                job_id,
-            ]
-        )
-        return status
+        try:
+            return schedule(job_id, worker, status)
+        except Exception:
+            status.update(stage="recovery_required", error={"code": "SUBMISSION_UNCERTAIN"})
+            write(job / "status.json", status)
+            # Do not disarm a timer after a possibly accepted detached job.
+            return status
+
+
+def schedule(job_id, worker, status):
+    # Arm and verify recovery BEFORE the detached apply job can create a service.
+    run(
+        [
+            "systemd-run",
+            f"--unit=proxy-recovery-rollback-{job_id}",
+            "--on-active=180s",
+            "/usr/bin/python3",
+            str(worker),
+            "rollback",
+            job_id,
+        ]
+    )
+    run(["systemctl", "is-active", f"proxy-recovery-rollback-{job_id}.timer"])
+    run(
+        [
+            "systemd-run",
+            f"--unit=proxy-recovery-job-{job_id}",
+            "--property=RuntimeMaxSec=150",
+            "/usr/bin/python3",
+            str(worker),
+            "apply",
+            job_id,
+        ]
+    )
+    return status
 
 
 if __name__ == "__main__":

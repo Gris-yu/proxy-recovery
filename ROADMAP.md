@@ -12,17 +12,21 @@
 
 ## P0 acceptance still required before beta
 
+Unreleased local additions: configuration wizard, redacted diagnostics, timestamped
+probe evidence, offline identity/certificate renewal, private Windows DACLs,
+recorded-interruption reconciliation, dynamic systemd users/credentials,
+exact-unit uninstall and rollback drift handling. Quota recovery semantics are
+tested separately; live enforcement remains unimplemented. See docs/p0-development.md.
+
 - Real disposable Debian/Ubuntu systemd installation, SSH-loss, timer and rollback
   drills. Fake systemd tests are not substitutes.
 - Test platform-specific independent management routing and restrictive Windows ACLs.
 - Verify the chosen mobile/desktop client import, reconnection and export format;
   add QR output only once its credential handling is reviewed.
-- Persist probe evidence with timestamps without implying permanent connectivity.
-- Service privilege reduction, installer/uninstaller lifecycle, upgrade and
-  recovery from partially completed controller tasks.
-- Design and test quota state/age/cycle semantics before accepting quota config.
-- Clarify certificate lifecycle and implement identity rotation and renewal.
-- Add interactive configuration wizard and read-only diagnostics export.
+- Verify the systemd privilege and uninstall lifecycle in a real disposable VM;
+  implement service update transactions and resolve unjournaled hard-kill windows.
+- Implement actual quota accounting/enforcement before accepting quota service config.
+- Test offline identity/certificate renewal on public clients; add renewal scheduling later.
 - Repeated cross-host recovery measurements and first independent English-language user trial.
 
 ## P1
@@ -39,3 +43,6 @@ native mobile apps and plugin marketplace.
 Release names reflect evidence: alpha until cross-host acceptance; beta after
 repeatable independent trials; stable only after documented reliability and
 operational lifecycle checks. A single local pass is not a stable-release gate.
+
+Incremental P0 commits do not create new tags or releases. Use the complete
+docs/test-b-acceptance.md checklist when public B testing is ready.

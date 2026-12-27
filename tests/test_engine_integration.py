@@ -144,15 +144,25 @@ def test_a_down_b_recovers_with_real_client(tmp_path, https_fixture, protocol):
         assert result["stage"] == "server_started"
         assert not result["client_verified"]
         verified = service.verify_client(
-            backed_up, new_key, b_file, controller / "probe", protocol, url, ca_file=ca
+            backed_up, new_key, b_file, controller / "probe", protocol, url, ca_file=ca, state=b_state
         )
-        assert verified == {
+        assert {k: verified[k] for k in ("protocol", "stage", "https_status", "tls_verified")} == {
             "protocol": protocol,
             "stage": "client_verified",
             "https_status": 200,
             "tls_verified": True,
         }
+        assert verified["historical_only"] is True
+        assert service.diagnostics(b_file, b_state)["last_probe"]["success"]
+        assert not (controller / "probe" / "client.json").exists()
         assert not lab.status(a_state)["running"]
+        # Model a controller loss between engine launch and receipt commit.
+        receipt = b_state / "jobs" / (result["job_id"] + ".json")
+        interrupted = __import__("json").loads(receipt.read_text())
+        interrupted["stage"] = "applying"
+        receipt.write_bytes(canonical(interrupted))
+        assert service.reconcile_local(b_state, result["job_id"], allow_write=True)["stage"] == "rolled_back"
+        assert not (b_state / "current.json").exists()
     finally:
         if (a_state / "current.json").exists():
             lab.stop(a_state)

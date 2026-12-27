@@ -101,6 +101,29 @@ def build_server(workspace: Path, allow_hosts: list[str]):
 
         return guard(run)
 
+    @server.tool(structured_output=True)
+    def validate_config(spec_name: str) -> dict[str, object]:
+        """Validate a logical configuration offline; no server access."""
+
+        def run():
+            from .models import ServiceSpec
+
+            spec = ServiceSpec.model_validate(load_json(scoped(root, spec_name)))
+            return {"valid": True, "protocols": spec.protocols, "engine_version": spec.engine_version}
+
+        return guard(run)
+
+    @server.tool(structured_output=True)
+    def export_diagnostics(host_name: str) -> dict[str, object]:
+        """Return whitelisted local diagnostics, without keys, IPs, logs or network access."""
+
+        def run():
+            h = scoped(root, host_name)
+            host = service.host_from(h)
+            return service.diagnostics(h, scoped(root, "state/" + host.name))
+
+        return guard(run)
+
     return server
 
 

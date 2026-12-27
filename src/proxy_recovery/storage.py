@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from .errors import RecoveryError
+from .permissions import restrict, safe_path
 
 
 def canonical(value) -> bytes:
@@ -18,13 +19,14 @@ def digest(data: bytes) -> str:
 def atomic_write(path: Path, data: bytes, *, overwrite: bool = False) -> None:
     """Private temp + atomic replace; exclusive destination creation by default."""
     path = Path(path)
+    safe_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise RecoveryError("UNSAFE_PATH")
     fd, name = tempfile.mkstemp(prefix=".pr-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
-            os.chmod(name, 0o600)
+            restrict(Path(name))
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())

@@ -16,3 +16,4 @@ private/
 lab-state/
 host.local.json
 .env
+pytest-of-*/

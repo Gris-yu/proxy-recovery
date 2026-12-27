@@ -36,11 +36,15 @@ def parser(msg):
         "lab",
         "mcp",
         "schema",
+        "diagnostics",
+        "job",
+        "uninstall",
     ):
         item = sub.add_parser(name, help=msg[name], description=msg[name])
         if name in ("init", "keygen", "schema"):
             item.add_argument("--output", type=Path, required=True)
         if name == "init":
+            item.add_argument("--interactive", action="store_true")
             item.add_argument("--name", default="personal-proxy")
             item.add_argument("--protocol", choices=["vless", "hysteria2", "both"], default="hysteria2")
         if name == "bundle":
@@ -59,6 +63,21 @@ def parser(msg):
             verify = action.add_parser("verify")
             verify.add_argument("--bundle", type=Path, required=True)
             verify.add_argument("--key", type=Path, required=True)
+            rotate = action.add_parser("rotate")
+            for flag in ("bundle", "key", "output"):
+                rotate.add_argument("--" + flag, type=Path, required=True)
+            rotate.add_argument("--mode", choices=["identity", "certificate"], required=True)
+            rotate.add_argument("--days", type=int, default=365)
+        if name in ("diagnostics", "job", "uninstall"):
+            item.add_argument("--host", type=Path, required=True)
+            item.add_argument("--state", type=Path, required=True)
+            if name == "diagnostics":
+                item.add_argument("--output", type=Path, required=True)
+            else:
+                if name == "job":
+                    item.add_argument("action", choices=["reconcile"])
+                item.add_argument("--job-id", required=True)
+                item.add_argument("--allow-write", action="store_true")
         if name in ("doctor", "backup", "status"):
             item.add_argument("--host", type=Path, required=True)
             item.add_argument("--state", type=Path, required=True)
@@ -80,6 +99,7 @@ def parser(msg):
                     cmd.add_argument("--state", type=Path, required=True)
                     cmd.add_argument("--allow-write", action="store_true")
                 elif verb == "verify":
+                    cmd.add_argument("--state", type=Path)
                     cmd.add_argument("--work", type=Path, required=True)
                     cmd.add_argument("--url", default="https://example.com/")
                     cmd.add_argument("--ca-file")
@@ -109,6 +129,12 @@ def execute(args):
             protocols=protocols,
             ports={p: 24443 if p == "vless" else 24444 for p in protocols},
         )
+        if args.interactive:
+            if args.json:
+                raise RecoveryError("CONFIG_INVALID")
+            from .wizard import configure
+
+            spec = configure(messages(args.lang))
         atomic_write(args.output, canonical(spec.model_dump()))
         return {"stage": "configured", "protocols": protocols}
     if command == "keygen":
@@ -129,7 +155,39 @@ def execute(args):
     if command == "bundle":
         if args.action == "create":
             return service.create_bundle(args.spec, args.key, args.output, args.artifact)
+        if args.action == "rotate":
+            return bundle.rotate(args.bundle, args.key, args.output, mode=args.mode, days=args.days)
         return bundle.summary(bundle.open_bundle(args.bundle, args.key))
+    if command == "diagnostics":
+        result = service.diagnostics(args.host, args.state)
+        atomic_write(args.output, canonical(result))
+        return {"stage": "diagnostics_exported", "network_check_performed": False}
+    if command == "job":
+        host = service.host_from(args.host)
+        if host.transport != "local":
+            import re
+
+            if not args.allow_write:
+                raise RecoveryError("WRITE_NOT_AUTHORIZED")
+            if not re.fullmatch(r"[a-f0-9]{32}", args.job_id):
+                raise RecoveryError("CONFIG_INVALID")
+            from .remote import invoke
+
+            return invoke(host, {"action": "reconcile", "job_id": args.job_id, "allow_write": True})
+        return service.reconcile_local(args.state, args.job_id, allow_write=args.allow_write)
+    if command == "uninstall":
+        import re
+
+        if not args.allow_write:
+            raise RecoveryError("WRITE_NOT_AUTHORIZED")
+        if not re.fullmatch(r"[a-f0-9]{32}", args.job_id):
+            raise RecoveryError("CONFIG_INVALID")
+        host = service.host_from(args.host)
+        if host.transport == "local":
+            return lab.uninstall(args.state, args.job_id)
+        from .remote import invoke
+
+        return invoke(host, {"action": "uninstall", "job_id": args.job_id, "allow_write": True})
     if command == "recover":
         if args.action == "plan":
             return service.plan_recovery(args.bundle, args.key, args.host, args.output)
@@ -173,7 +231,14 @@ def execute(args):
     if command == "client":
         if args.action == "verify":
             return service.verify_client(
-                args.bundle, args.key, args.host, args.work, args.protocol, args.url, ca_file=args.ca_file
+                args.bundle,
+                args.key,
+                args.host,
+                args.work,
+                args.protocol,
+                args.url,
+                ca_file=args.ca_file,
+                state=args.state,
             )
         payload, host = bundle.open_bundle(args.bundle, args.key), service.host_from(args.host)
         config = client_config(payload, host, args.protocol, args.local_port)
@@ -206,7 +271,7 @@ def main(argv=None):
                 value["message"] = msg["success"]
             print(json.dumps(value, ensure_ascii=False, indent=2))
         return 0
-    except (RecoveryError, ValidationError, OSError, ValueError) as exc:
+    except (RecoveryError, ValidationError, OSError, ValueError, EOFError, ImportError) as exc:
         code = exc.code if isinstance(exc, RecoveryError) else "CONFIG_INVALID"
         error = {
             "schema_version": 1,
