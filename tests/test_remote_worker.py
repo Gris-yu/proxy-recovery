@@ -23,6 +23,10 @@ def worker(tmp_path, monkeypatch):
     spec.loader.exec_module(module)
     module.ROOT = tmp_path / "opt"
     module.UNIT = tmp_path / "proxy-recovery.service"
+    # The environment boundary is stubbed; ownership checks still require the
+    # actual test account. Windows has no geteuid and reports file owner UID 0.
+    if not hasattr(module.os, "geteuid"):
+        monkeypatch.setattr(module.os, "geteuid", lambda: tmp_path.stat().st_uid, raising=False)
     monkeypatch.setattr(module, "environment", lambda ports: {"ports_available": True})
     monkeypatch.setattr(module.time, "sleep", lambda *args: None)
     calls = []

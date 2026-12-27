@@ -178,7 +178,7 @@ def dispatch(request):
     environment(request["ports"])
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, exist_ok=True)
-    if ROOT.is_symlink() or ROOT.stat().st_uid != 0:
+    if ROOT.is_symlink() or ROOT.stat().st_uid != os.geteuid():
         raise RuntimeError("UNSAFE_PATH")
     job_id = safe_job(request["job_id"])
     lock_path = ROOT / "submit.lock"
